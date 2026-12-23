@@ -247,30 +247,7 @@ struct TenueForm: View {
                 VStack(alignment: .leading, spacing: 16) {
                     TextField("Nom de la tenue", text: $t.nom).font(.title2).padding()
                         .glassEffect()
-                    ForEach(categories, id: \.self) { c in
-                        let liste = store.base.vetements.filter { $0.categorie == c }
-                        if !liste.isEmpty {
-                            Text(c).font(.headline)
-                            ScrollView(.horizontal) {
-                                HStack {
-                                    ForEach(liste) { v in
-                                        let pris = t.pieces.contains(v.id)
-                                        Button {
-                                            withAnimation(.bouncy) {
-                                                if pris { t.pieces.removeAll { $0 == v.id } } else { t.pieces.append(v.id) }
-                                            }
-                                        } label: {
-                                            Vignette(v: v).frame(width: 120)
-                                                .overlay(alignment: .topTrailing) {
-                                                    if pris { Image(systemName: "checkmark.circle.fill").font(.title2).padding(6) }
-                                                }
-                                                .scaleEffect(pris ? 1 : 0.9)
-                                        }.buttonStyle(.plain)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ForEach(categories, id: \.self) { c in rangee(c) }
                     Button("Supprimer la tenue", role: .destructive) {
                         store.base.tenues.removeAll { $0.id == t.id }
                         dismiss()
@@ -285,6 +262,38 @@ struct TenueForm: View {
             }
         }
     }
+
+    @ViewBuilder private func rangee(_ c: String) -> some View {
+        let liste: [Vetement] = store.base.vetements.filter { $0.categorie == c }
+        if !liste.isEmpty {
+            Text(c).font(.headline)
+            ScrollView(.horizontal) {
+                HStack {
+                    ForEach(liste) { v in choix(v) }
+                }
+            }
+        }
+    }
+
+    private func choix(_ v: Vetement) -> some View {
+        let pris: Bool = t.pieces.contains(v.id)
+        return Button { basculer(v.id) } label: {
+            Vignette(v: v)
+                .frame(width: 120)
+                .overlay(alignment: .topTrailing) {
+                    if pris { Image(systemName: "checkmark.circle.fill").font(.title2).padding(6) }
+                }
+                .scaleEffect(pris ? 1.0 : 0.9)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func basculer(_ id: UUID) {
+        withAnimation(.bouncy) {
+            if t.pieces.contains(id) { t.pieces.removeAll { $0 == id } }
+            else { t.pieces.append(id) }
+        }
+    }
 }
 
 struct JourView: View {
@@ -293,12 +302,18 @@ struct JourView: View {
     @State private var saison = "Toute l'année"
 
     private func melanger() {
-        let pieces = ["Hauts", "Bas", "Chaussures"].compactMap { c in
-            store.base.vetements.filter {
-                $0.categorie == c && (saison == "Toute l'année" || $0.saison == saison || $0.saison == "Toute l'année")
-            }.randomElement()?.id
+        var pieces: [UUID] = []
+        for c in ["Hauts", "Bas", "Chaussures"] {
+            let liste: [Vetement] = store.base.vetements.filter { v in convient(v, c) }
+            if let v = liste.randomElement() { pieces.append(v.id) }
         }
         withAnimation(.bouncy) { idee = Tenue(nom: "Idée du jour", pieces: pieces) }
+    }
+
+    private func convient(_ v: Vetement, _ c: String) -> Bool {
+        if v.categorie != c { return false }
+        if saison == "Toute l'année" { return true }
+        return v.saison == saison || v.saison == "Toute l'année"
     }
 
     var body: some View {
